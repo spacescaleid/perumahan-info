@@ -1,26 +1,187 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@theme {
+  /* Brand colors */
+  --color-forest: #2D6A4F;
+  --color-forest-dark: #1B4332;
+  --color-forest-light: #D8F3DC;
+
+  --color-warm-bg: #FAFAF8;
+  --color-warm-sand: #F3F1EC;
+  --color-warm-border: #E8E5DE;
+
+  --color-premium-bg: #FFF8E7;
+  --color-premium-border: #D4A853;
+  --color-premium-text: #8B6914;
+
+  --color-menengah-bg: #F0F7FF;
+  --color-menengah-border: #7BA7CC;
+  --color-menengah-text: #2C5F8A;
+
+  --color-wa: #25D366;
+
+  /* Font */
+  --font-sans: var(--font-jakarta), system-ui, sans-serif;
+  --font-mono: var(--font-mono-jetbrains), monospace;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+@layer base {
+  body {
+    background-color: #FAFAF8;
+    color: #1A1A1A;
+    font-family: var(--font-jakarta), system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  html {
+    scroll-behavior: smooth;
+  }
+
+  /* Reduced motion */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer components {
+  .container-main {
+    width: 100%;
+    max-width: 80rem;
+    margin-left: auto;
+    margin-right: auto;
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+
+  .section-padding {
+    padding-top: 2rem;
+    padding-bottom: 2rem;
+  }
+
+  @media (min-width: 768px) {
+    .section-padding {
+      padding-top: 3rem;
+      padding-bottom: 3rem;
+    }
+  }
+
+  /* Card listing dengan hover border kiri hijau */
+  .card-listing {
+    position: relative;
+    transition: all 0.2s ease-out;
+    border: 1px solid #E8E5DE;
+    background-color: white;
+    border-radius: 0.5rem;
+    overflow: hidden;
+  }
+
+  .card-listing::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    height: 100%;
+    width: 0;
+    background-color: #2D6A4F;
+    transition: width 0.2s ease-out;
+  }
+
+  .card-listing:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  }
+
+  .card-listing:hover::before {
+    width: 4px;
+  }
+
+  /* Card premium dengan corner fold */
+  .card-premium {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid #D4A853;
+    background-color: #FFF8E7;
+    border-radius: 0.5rem;
+  }
+
+  .card-premium::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 24px;
+    height: 24px;
+    background: linear-gradient(
+      225deg,
+      transparent 50%,
+      #D4A853 50%,
+      #D4A853 100%
+    );
+    z-index: 1;
+  }
+
+  /* Card menengah */
+  .card-menengah {
+    position: relative;
+    border: 1px solid #7BA7CC;
+    background-color: #F0F7FF;
+    border-radius: 0.5rem;
+    overflow: hidden;
+  }
+
+  /* Genteng pattern untuk hero */
+  .genteng-bg {
+    position: relative;
+    background-image: repeating-linear-gradient(
+      45deg,
+      transparent,
+      transparent 12px,
+      rgba(255, 255, 255, 0.04) 12px,
+      rgba(255, 255, 255, 0.04) 13px
+    );
+  }
+
+  /* Focus ring hijau */
+  .focus-forest:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px white, 0 0 0 4px #2D6A4F;
+  }
+
+  /* Animasi fade in */
+  .animate-fade-in {
+    animation: fadeIn 0.3s ease-out;
+  }
+
+  @keyframes fadeIn {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
 }

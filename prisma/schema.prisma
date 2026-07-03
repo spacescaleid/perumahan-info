@@ -1,0 +1,121 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id         String       @id @default(cuid())
+  nama       String
+  email      String       @unique
+  password   String
+  whatsapp   String
+  role       String       @default("USER")
+  suspended  Boolean      @default(false)
+  suspendedReason String?
+  listings   Listing[]
+  bookmarks  Bookmark[]
+  transaksi  Transaksi[]
+  adminLogs  AdminLog[]
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+}
+
+model Listing {
+  id             String       @id @default(cuid())
+  judul          String
+  slug           String       @unique
+  deskripsi      String
+  harga          BigInt
+  tipeTransaksi  String       @default("DIJUAL")
+  tipeProperti   String       @default("RUMAH")
+  provinsi       String
+  kota           String
+  kecamatan      String?
+  alamat         String
+  luasTanah      Int
+  luasBangunan   Int?
+  kamarTidur     Int?
+  kamarMandi     Int?
+  garasi         Int?
+  kondisi        String?
+  sertifikat     String?
+  tahunDibangun  Int?
+  foto           String       @default("[]")
+  tipeIklan      String       @default("GRATIS")
+  status         String       @default("AKTIF")
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookmarks      Bookmark[]
+  transaksi      Transaksi[]
+  expiredAt      DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([tipeIklan, status])
+  @@index([kota])
+  @@index([tipeProperti])
+}
+
+model Bookmark {
+  id        String   @id @default(cuid())
+  userId    String
+  listingId String
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listing   Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, listingId])
+  @@index([userId])
+  @@index([listingId])
+}
+
+model Transaksi {
+  id             String    @id @default(cuid())
+  kode           String    @unique
+  userId         String
+  listingId      String
+  paketDipilih   String
+  nominal        BigInt
+  status         String    @default("PENDING")
+  metode         String    @default("BANK_TRANSFER")
+  buktiTransfer  String?
+  catatan        String?
+  bankTujuan     String?
+  namaRekening   String?
+  approvedAt     DateTime?
+  approvedBy     String?
+  rejectedAt     DateTime?
+  rejectedReason String?
+  expiredAt      DateTime
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listing  Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+  @@index([kode])
+}
+
+model AdminLog {
+  id         String   @id @default(cuid())
+  adminId    String
+  action     String
+  targetType String
+  targetId   String
+  reason     String?
+  metadata   String?
+  createdAt  DateTime @default(now())
+
+  admin      User     @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId])
+  @@index([targetType])
+  @@index([createdAt])
+}
