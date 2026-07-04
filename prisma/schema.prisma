@@ -8,20 +8,21 @@ datasource db {
 }
 
 model User {
-  id         String       @id @default(cuid())
-  nama       String
-  email      String       @unique
-  password   String
-  whatsapp   String
-  role       String       @default("USER")
-  suspended  Boolean      @default(false)
+  id              String       @id @default(cuid())
+  nama            String
+  email           String       @unique
+  password        String
+  whatsapp        String
+  role            String       @default("USER")
+  suspended       Boolean      @default(false)
   suspendedReason String?
-  listings   Listing[]
-  bookmarks  Bookmark[]
-  transaksi  Transaksi[]
-  adminLogs  AdminLog[]
-  createdAt  DateTime     @default(now())
-  updatedAt  DateTime     @updatedAt
+  listings        Listing[]
+  bookmarks       Bookmark[]
+  transaksi       Transaksi[]
+  komentar        Komentar[]
+  adminLogs       AdminLog[]
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
 }
 
 model Listing {
@@ -51,6 +52,7 @@ model Listing {
   user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   bookmarks      Bookmark[]
   transaksi      Transaksi[]
+  komentar       Komentar[]
   expiredAt      DateTime?
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
@@ -118,4 +120,23 @@ model AdminLog {
   @@index([adminId])
   @@index([targetType])
   @@index([createdAt])
+}
+
+model Komentar {
+  id        String     @id @default(cuid())
+  isi       String
+  userId    String
+  listingId String
+  parentId  String?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listing   Listing    @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  parent    Komentar?  @relation("KomentarReply", fields: [parentId], references: [id], onDelete: Cascade)
+  replies   Komentar[] @relation("KomentarReply")
+
+  @@index([listingId, createdAt])
+  @@index([userId])
+  @@index([parentId])
 }

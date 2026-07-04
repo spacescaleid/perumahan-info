@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { getServerSession } from "next-auth"
-import { authOptions } from "@/lib/auth"
+import { getValidatedSession } from "@/lib/session"
 import { db } from "@/lib/db"
 import { validasiListing } from "@/lib/validations"
 import { generateSlug, getExpiredAt, stringifyFoto } from "@/lib/utils"
@@ -9,18 +8,19 @@ import type { ApiResponse } from "@/types"
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions)
-
-    if (!session?.user?.id) {
+    const { user, error, status } = await getValidatedSession()
+    if (!user) {
       return NextResponse.json<ApiResponse>(
-        { success: false, error: "Kamu harus login terlebih dahulu" },
-        { status: 401 }
+        { success: false, error: error! },
+        { status }
       )
     }
 
     const body = await request.json()
 
-    const validation = validasiListing(body)
+    const tipeIklanFinal = "GRATIS"
+    const dataToValidate = { ...body, tipeIklan: tipeIklanFinal }
+    const validation = validasiListing(dataToValidate)
     if (!validation.valid) {
       const firstError = Object.values(validation.errors)[0]
       return NextResponse.json<ApiResponse>(
@@ -29,13 +29,17 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const paket = DAFTAR_PAKET.find((p) => p.id === body.tipeIklan)
+    const paket = DAFTAR_PAKET.find((p) => p.id === tipeIklanFinal)
     if (!paket) {
       return NextResponse.json<ApiResponse>(
         { success: false, error: "Paket iklan tidak valid" },
         { status: 400 }
       )
     }
+
+    const fotoValid = Array.isArray(body.foto)
+      ? body.foto.slice(0, paket.maxFoto)
+      : []
 
     const listing = await db.listing.create({
       data: {
@@ -57,10 +61,10 @@ export async function POST(request: NextRequest) {
         kondisi: body.kondisi || null,
         sertifikat: body.sertifikat || null,
         tahunDibangun: body.tahunDibangun || null,
-        foto: stringifyFoto(body.foto),
-        tipeIklan: body.tipeIklan,
+        foto: stringifyFoto(fotoValid),
+        tipeIklan: tipeIklanFinal,
         status: "AKTIF",
-        userId: session.user.id,
+        userId: user.id,
         expiredAt: getExpiredAt(paket.durasiHari),
       },
     })
@@ -82,7 +86,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("Create listing error:", error)
     return NextResponse.json<ApiResponse>(
-      { success: false, error: "Terjadi kesalahan server. Coba lagi." },
+      { success: false, error: "Terjadi kesalahan server" },
       { status: 500 }
     )
   }
