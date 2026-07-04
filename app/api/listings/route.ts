@@ -1,45 +1,54 @@
-import { NextRequest, NextResponse } from "next/server"
-import { getValidatedSession } from "@/lib/session"
+import { NextRequest } from "next/server"
+import { getValidatedSession, apiError, apiSuccess } from "@/lib/session"
 import { db } from "@/lib/db"
 import { validasiListing } from "@/lib/validations"
 import { generateSlug, getExpiredAt, stringifyFoto } from "@/lib/utils"
 import { DAFTAR_PAKET } from "@/config/paket"
-import type { ApiResponse } from "@/types"
+import { rateLimit, RATE_LIMITS, getRateLimitKey } from "@/lib/rate-limit"
 
 export async function POST(request: NextRequest) {
-  try {
-    const { user, error, status } = await getValidatedSession()
-    if (!user) {
-      return NextResponse.json<ApiResponse>(
-        { success: false, error: error! },
-        { status }
-      )
-    }
+  const { user, error, status } = await getValidatedSession()
+  if (!user) return apiError(error!, status)
 
+  // Rate limit
+  const limitKey = getRateLimitKey(request, "listing", user.id)
+  const limit = rateLimit(limitKey, RATE_LIMITS.LISTING_CREATE)
+  if (!limit.allowed) {
+    return apiError(
+      `Terlalu banyak pembuatan listing. Coba lagi dalam ${limit.retryAfterSeconds} detik.`,
+      429
+    )
+  }
+
+  try {
     const body = await request.json()
 
     const tipeIklanFinal = "GRATIS"
     const dataToValidate = { ...body, tipeIklan: tipeIklanFinal }
     const validation = validasiListing(dataToValidate)
     if (!validation.valid) {
-      const firstError = Object.values(validation.errors)[0]
-      return NextResponse.json<ApiResponse>(
-        { success: false, error: firstError },
-        { status: 400 }
-      )
+      return apiError(Object.values(validation.errors)[0])
     }
 
     const paket = DAFTAR_PAKET.find((p) => p.id === tipeIklanFinal)
-    if (!paket) {
-      return NextResponse.json<ApiResponse>(
-        { success: false, error: "Paket iklan tidak valid" },
-        { status: 400 }
-      )
-    }
+    if (!paket) return apiError("Paket iklan tidak valid")
 
+    // Server-side foto validation
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
     const fotoValid = Array.isArray(body.foto)
-      ? body.foto.slice(0, paket.maxFoto)
+      ? body.foto
+          .filter((url: string) => {
+            if (typeof url !== "string") return false
+            // Kalau env supabase di-set, foto HARUS dari domain supabase
+            if (supabaseUrl) return url.startsWith(supabaseUrl)
+            return true
+          })
+          .slice(0, paket.maxFoto)
       : []
+
+    if (fotoValid.length === 0) {
+      return apiError("Minimal 1 foto valid wajib diupload")
+    }
 
     const listing = await db.listing.create({
       data: {
@@ -75,19 +84,13 @@ export async function POST(request: NextRequest) {
       data: { slug },
     })
 
-    return NextResponse.json<ApiResponse>(
-      {
-        success: true,
-        data: { id: listing.id, slug },
-        message: "Listing berhasil dipublikasikan",
-      },
-      { status: 201 }
+    return apiSuccess(
+      { id: listing.id, slug },
+      "Listing berhasil dipublikasikan",
+      201
     )
   } catch (error) {
     console.error("Create listing error:", error)
-    return NextResponse.json<ApiResponse>(
-      { success: false, error: "Terjadi kesalahan server" },
-      { status: 500 }
-    )
+    return apiError("Terjadi kesalahan server", 500)
   }
 }

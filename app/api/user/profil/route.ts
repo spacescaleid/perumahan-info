@@ -1,37 +1,29 @@
-import { NextRequest, NextResponse } from "next/server"
-import { getServerSession } from "next-auth"
+import { NextRequest } from "next/server"
 import bcrypt from "bcryptjs"
-import { authOptions } from "@/lib/auth"
+import {
+  getValidatedSession,
+  apiError,
+  apiSuccess,
+} from "@/lib/session"
 import { db } from "@/lib/db"
 import { validasiUpdateProfil, validasiGantiPassword } from "@/lib/validations"
-import type { ApiResponse } from "@/types"
 
 // PUT — update nama & WhatsApp
 export async function PUT(request: NextRequest) {
+  const { user, error, status } = await getValidatedSession()
+  if (!user) return apiError(error!, status)
+
   try {
-    const session = await getServerSession(authOptions)
-
-    if (!session?.user?.id) {
-      return NextResponse.json<ApiResponse>(
-        { success: false, error: "Kamu harus login" },
-        { status: 401 }
-      )
-    }
-
     const body = await request.json()
     const { nama, whatsapp } = body
 
     const validation = validasiUpdateProfil({ nama, whatsapp })
     if (!validation.valid) {
-      const firstError = Object.values(validation.errors)[0]
-      return NextResponse.json<ApiResponse>(
-        { success: false, error: firstError },
-        { status: 400 }
-      )
+      return apiError(Object.values(validation.errors)[0])
     }
 
     const updated = await db.user.update({
-      where: { id: session.user.id },
+      where: { id: user.id },
       data: {
         nama: nama.trim(),
         whatsapp: whatsapp.trim(),
@@ -44,32 +36,19 @@ export async function PUT(request: NextRequest) {
       },
     })
 
-    return NextResponse.json<ApiResponse>({
-      success: true,
-      data: updated,
-      message: "Profil berhasil diperbarui",
-    })
+    return apiSuccess(updated, "Profil berhasil diperbarui")
   } catch (error) {
     console.error("Update profile error:", error)
-    return NextResponse.json<ApiResponse>(
-      { success: false, error: "Terjadi kesalahan server" },
-      { status: 500 }
-    )
+    return apiError("Terjadi kesalahan server", 500)
   }
 }
 
 // PATCH — ganti password
 export async function PATCH(request: NextRequest) {
+  const { user, error, status } = await getValidatedSession()
+  if (!user) return apiError(error!, status)
+
   try {
-    const session = await getServerSession(authOptions)
-
-    if (!session?.user?.id) {
-      return NextResponse.json<ApiResponse>(
-        { success: false, error: "Kamu harus login" },
-        { status: 401 }
-      )
-    }
-
     const body = await request.json()
     const { passwordLama, passwordBaru, konfirmasiPassword } = body
 
@@ -79,51 +58,29 @@ export async function PATCH(request: NextRequest) {
       konfirmasiPassword,
     })
     if (!validation.valid) {
-      const firstError = Object.values(validation.errors)[0]
-      return NextResponse.json<ApiResponse>(
-        { success: false, error: firstError },
-        { status: 400 }
-      )
+      return apiError(Object.values(validation.errors)[0])
     }
 
-    // Verify password lama
-    const user = await db.user.findUnique({
-      where: { id: session.user.id },
+    const userDb = await db.user.findUnique({
+      where: { id: user.id },
       select: { password: true },
     })
 
-    if (!user) {
-      return NextResponse.json<ApiResponse>(
-        { success: false, error: "User tidak ditemukan" },
-        { status: 404 }
-      )
-    }
+    if (!userDb) return apiError("User tidak ditemukan", 404)
 
-    const passwordCocok = await bcrypt.compare(passwordLama, user.password)
-    if (!passwordCocok) {
-      return NextResponse.json<ApiResponse>(
-        { success: false, error: "Password lama salah" },
-        { status: 400 }
-      )
-    }
+    const passwordCocok = await bcrypt.compare(passwordLama, userDb.password)
+    if (!passwordCocok) return apiError("Password lama salah")
 
-    // Hash password baru
     const hashedPassword = await bcrypt.hash(passwordBaru, 10)
 
     await db.user.update({
-      where: { id: session.user.id },
+      where: { id: user.id },
       data: { password: hashedPassword },
     })
 
-    return NextResponse.json<ApiResponse>({
-      success: true,
-      message: "Password berhasil diubah",
-    })
+    return apiSuccess(null, "Password berhasil diubah")
   } catch (error) {
     console.error("Change password error:", error)
-    return NextResponse.json<ApiResponse>(
-      { success: false, error: "Terjadi kesalahan server" },
-      { status: 500 }
-    )
+    return apiError("Terjadi kesalahan server", 500)
   }
 }

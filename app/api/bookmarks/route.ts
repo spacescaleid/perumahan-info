@@ -1,29 +1,22 @@
-import { NextRequest, NextResponse } from "next/server"
+import { NextRequest } from "next/server"
+import { getValidatedSession, apiError, apiSuccess } from "@/lib/session"
 import { getServerSession } from "next-auth"
 import { authOptions } from "@/lib/auth"
 import { db } from "@/lib/db"
-import type { ApiResponse } from "@/types"
 
-// GET — cek apakah listing sudah di-bookmark (untuk single listing)
+// GET — cek bookmark (boleh guest, return false)
 export async function GET(request: NextRequest) {
   try {
     const session = await getServerSession(authOptions)
+
     if (!session?.user?.id) {
-      return NextResponse.json<ApiResponse>({
-        success: true,
-        data: { bookmarked: false },
-      })
+      return apiSuccess({ bookmarked: false })
     }
 
     const { searchParams } = new URL(request.url)
     const listingId = searchParams.get("listingId")
 
-    if (!listingId) {
-      return NextResponse.json<ApiResponse>(
-        { success: false, error: "listingId wajib diisi" },
-        { status: 400 }
-      )
-    }
+    if (!listingId) return apiError("listingId wajib diisi")
 
     const bookmark = await db.bookmark.findUnique({
       where: {
@@ -34,116 +27,60 @@ export async function GET(request: NextRequest) {
       },
     })
 
-    return NextResponse.json<ApiResponse>({
-      success: true,
-      data: { bookmarked: !!bookmark },
-    })
+    return apiSuccess({ bookmarked: !!bookmark })
   } catch (error) {
     console.error("Get bookmark error:", error)
-    return NextResponse.json<ApiResponse>(
-      { success: false, error: "Terjadi kesalahan server" },
-      { status: 500 }
-    )
+    return apiError("Terjadi kesalahan server", 500)
   }
 }
 
 // POST — tambah bookmark
 export async function POST(request: NextRequest) {
-  try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json<ApiResponse>(
-        { success: false, error: "Kamu harus login dulu" },
-        { status: 401 }
-      )
-    }
+  const { user, error, status } = await getValidatedSession()
+  if (!user) return apiError(error!, status)
 
+  try {
     const body = await request.json()
     const { listingId } = body
 
-    if (!listingId) {
-      return NextResponse.json<ApiResponse>(
-        { success: false, error: "listingId wajib diisi" },
-        { status: 400 }
-      )
-    }
+    if (!listingId) return apiError("listingId wajib diisi")
 
-    // Cek listing exists
-    const listing = await db.listing.findUnique({
-      where: { id: listingId },
-    })
-    if (!listing) {
-      return NextResponse.json<ApiResponse>(
-        { success: false, error: "Listing tidak ditemukan" },
-        { status: 404 }
-      )
-    }
+    const listing = await db.listing.findUnique({ where: { id: listingId } })
+    if (!listing) return apiError("Listing tidak ditemukan", 404)
 
-    // Upsert (tidak error kalau sudah ada)
     await db.bookmark.upsert({
       where: {
-        userId_listingId: {
-          userId: session.user.id,
-          listingId,
-        },
+        userId_listingId: { userId: user.id, listingId },
       },
-      create: {
-        userId: session.user.id,
-        listingId,
-      },
+      create: { userId: user.id, listingId },
       update: {},
     })
 
-    return NextResponse.json<ApiResponse>({
-      success: true,
-      message: "Listing berhasil disimpan",
-    })
+    return apiSuccess(null, "Listing berhasil disimpan")
   } catch (error) {
     console.error("Add bookmark error:", error)
-    return NextResponse.json<ApiResponse>(
-      { success: false, error: "Terjadi kesalahan server" },
-      { status: 500 }
-    )
+    return apiError("Terjadi kesalahan server", 500)
   }
 }
 
 // DELETE — hapus bookmark
 export async function DELETE(request: NextRequest) {
-  try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json<ApiResponse>(
-        { success: false, error: "Kamu harus login" },
-        { status: 401 }
-      )
-    }
+  const { user, error, status } = await getValidatedSession()
+  if (!user) return apiError(error!, status)
 
+  try {
     const { searchParams } = new URL(request.url)
     const listingId = searchParams.get("listingId")
 
-    if (!listingId) {
-      return NextResponse.json<ApiResponse>(
-        { success: false, error: "listingId wajib diisi" },
-        { status: 400 }
-      )
-    }
+    if (!listingId) return apiError("listingId wajib diisi")
 
     await db.bookmark.deleteMany({
-      where: {
-        userId: session.user.id,
-        listingId,
-      },
+      where: { userId: user.id, listingId },
     })
 
-    return NextResponse.json<ApiResponse>({
-      success: true,
-      message: "Listing dihapus dari tersimpan",
-    })
+    return apiSuccess(null, "Listing dihapus dari tersimpan")
   } catch (error) {
     console.error("Delete bookmark error:", error)
-    return NextResponse.json<ApiResponse>(
-      { success: false, error: "Terjadi kesalahan server" },
-      { status: 500 }
-    )
+    return apiError("Terjadi kesalahan server", 500)
   }
 }

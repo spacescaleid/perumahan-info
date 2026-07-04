@@ -1,6 +1,8 @@
 import { getServerSession } from "next-auth"
+import { NextResponse } from "next/server"
 import { authOptions } from "@/lib/auth"
 import { db } from "@/lib/db"
+import type { ApiResponse } from "@/types"
 
 export interface ValidatedUser {
   id: string
@@ -20,6 +22,7 @@ export interface SessionResult {
 /**
  * Validasi session + cek ulang ke database.
  * Mengatasi masalah JWT stale (user suspended/deleted tapi token masih valid).
+ * Gunakan ini di SEMUA route yang butuh auth.
  */
 export async function getValidatedSession(): Promise<SessionResult> {
   const session = await getServerSession(authOptions)
@@ -28,7 +31,6 @@ export async function getValidatedSession(): Promise<SessionResult> {
     return { user: null, error: "Kamu harus login", status: 401 }
   }
 
-  // Cek user masih ada & belum suspended
   const user = await db.user.findUnique({
     where: { id: session.user.id },
     select: {
@@ -73,4 +75,28 @@ export async function getAdminSession(): Promise<SessionResult> {
   }
 
   return result
+}
+
+/**
+ * Helper untuk return error API yang konsisten.
+ */
+export function apiError(
+  error: string,
+  status: number = 400
+): NextResponse<ApiResponse> {
+  return NextResponse.json<ApiResponse>({ success: false, error }, { status })
+}
+
+/**
+ * Helper untuk return sukses API yang konsisten.
+ */
+export function apiSuccess<T = unknown>(
+  data?: T,
+  message?: string,
+  status: number = 200
+): NextResponse<ApiResponse<T>> {
+  return NextResponse.json<ApiResponse<T>>(
+    { success: true, data, message },
+    { status }
+  )
 }

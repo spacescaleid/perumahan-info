@@ -1,70 +1,40 @@
-import { NextRequest, NextResponse } from "next/server"
-import { getServerSession } from "next-auth"
-import { authOptions } from "@/lib/auth"
+import { NextRequest } from "next/server"
+import { getValidatedSession, apiError, apiSuccess } from "@/lib/session"
 import { db } from "@/lib/db"
-import type { ApiResponse } from "@/types"
 
 export async function POST(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user?.id) {
-      return NextResponse.json<ApiResponse>(
-        { success: false, error: "Kamu harus login" },
-        { status: 401 }
-      )
-    }
+  const { user, error, status } = await getValidatedSession()
+  if (!user) return apiError(error!, status)
 
+  try {
     const { id } = await context.params
     const body = await request.json()
     const { buktiTransfer, bankTujuan, namaRekening, catatan } = body
 
-    if (!buktiTransfer) {
-      return NextResponse.json<ApiResponse>(
-        { success: false, error: "Bukti transfer wajib diupload" },
-        { status: 400 }
-      )
-    }
-
-    if (!bankTujuan) {
-      return NextResponse.json<ApiResponse>(
-        { success: false, error: "Pilih bank tujuan transfer" },
-        { status: 400 }
-      )
-    }
-
+    if (!buktiTransfer) return apiError("Bukti transfer wajib diupload")
+    if (!bankTujuan) return apiError("Pilih bank tujuan transfer")
     if (!namaRekening || namaRekening.trim().length < 3) {
-      return NextResponse.json<ApiResponse>(
-        { success: false, error: "Nama pengirim wajib diisi" },
-        { status: 400 }
-      )
+      return apiError("Nama pengirim wajib diisi")
+    }
+
+    // Server-side validation: URL harus dari Supabase kita
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+    if (supabaseUrl && !buktiTransfer.startsWith(supabaseUrl)) {
+      return apiError("URL bukti transfer tidak valid")
     }
 
     const transaksi = await db.transaksi.findUnique({ where: { id } })
-    if (!transaksi) {
-      return NextResponse.json<ApiResponse>(
-        { success: false, error: "Transaksi tidak ditemukan" },
-        { status: 404 }
-      )
-    }
+    if (!transaksi) return apiError("Transaksi tidak ditemukan", 404)
 
-    if (transaksi.userId !== session.user.id) {
-      return NextResponse.json<ApiResponse>(
-        { success: false, error: "Kamu tidak punya akses" },
-        { status: 403 }
-      )
+    if (transaksi.userId !== user.id) {
+      return apiError("Kamu tidak punya akses", 403)
     }
 
     if (transaksi.status !== "PENDING") {
-      return NextResponse.json<ApiResponse>(
-        {
-          success: false,
-          error: "Transaksi tidak dalam status pending",
-        },
-        { status: 400 }
-      )
+      return apiError("Transaksi tidak dalam status pending")
     }
 
     await db.transaksi.update({
@@ -78,16 +48,12 @@ export async function POST(
       },
     })
 
-    return NextResponse.json<ApiResponse>({
-      success: true,
-      message:
-        "Bukti transfer berhasil diupload. Admin akan verifikasi dalam 1x24 jam.",
-    })
+    return apiSuccess(
+      null,
+      "Bukti transfer berhasil diupload. Admin akan verifikasi dalam 1x24 jam."
+    )
   } catch (error) {
     console.error("Upload bukti error:", error)
-    return NextResponse.json<ApiResponse>(
-      { success: false, error: "Terjadi kesalahan server" },
-      { status: 500 }
-    )
+    return apiError("Terjadi kesalahan server", 500)
   }
 }

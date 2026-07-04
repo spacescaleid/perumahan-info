@@ -1,23 +1,32 @@
-import { NextRequest, NextResponse } from "next/server"
+import { NextRequest } from "next/server"
 import bcrypt from "bcryptjs"
-import { getServerSession } from "next-auth"
-import { authOptions } from "@/lib/auth"
+import {
+  getValidatedSession,
+  apiError,
+  apiSuccess,
+} from "@/lib/session"
 import { db } from "@/lib/db"
 import { validasiRegister } from "@/lib/validations"
-import type { ApiResponse } from "@/types"
+import { rateLimit, RATE_LIMITS, getRateLimitKey } from "@/lib/rate-limit"
 
-// POST — Register user baru
+// POST — Register user baru (rate limited)
 export async function POST(request: NextRequest) {
+  const limitKey = getRateLimitKey(request, "register")
+  const limit = rateLimit(limitKey, RATE_LIMITS.REGISTER)
+  if (!limit.allowed) {
+    return apiError(
+      `Terlalu banyak percobaan pendaftaran. Coba lagi dalam ${limit.retryAfterSeconds} detik.`,
+      429
+    )
+  }
+
   try {
     const body = await request.json()
 
     const validation = validasiRegister(body)
     if (!validation.valid) {
       const firstError = Object.values(validation.errors)[0]
-      return NextResponse.json<ApiResponse>(
-        { success: false, error: firstError },
-        { status: 400 }
-      )
+      return apiError(firstError)
     }
 
     const { nama, email, password, whatsapp } = body
@@ -28,10 +37,7 @@ export async function POST(request: NextRequest) {
     })
 
     if (existingUser) {
-      return NextResponse.json<ApiResponse>(
-        { success: false, error: "Email sudah terdaftar. Silakan masuk." },
-        { status: 409 }
-      )
+      return apiError("Email sudah terdaftar. Silakan masuk.", 409)
     }
 
     const hashedPassword = await bcrypt.hash(password, 10)
@@ -52,80 +58,43 @@ export async function POST(request: NextRequest) {
       },
     })
 
-    return NextResponse.json<ApiResponse>(
-      {
-        success: true,
-        data: user,
-        message: "Pendaftaran berhasil",
-      },
-      { status: 201 }
-    )
+    return apiSuccess(user, "Pendaftaran berhasil", 201)
   } catch (error) {
     console.error("Register error:", error)
-    return NextResponse.json<ApiResponse>(
-      { success: false, error: "Terjadi kesalahan server. Coba lagi." },
-      { status: 500 }
-    )
+    return apiError("Terjadi kesalahan server. Coba lagi.", 500)
   }
 }
 
-// DELETE — Hapus akun user (beserta semua listing-nya)
+// DELETE — Hapus akun user
 export async function DELETE(request: NextRequest) {
+  const { user, error, status } = await getValidatedSession()
+  if (!user) return apiError(error!, status)
+
   try {
-    const session = await getServerSession(authOptions)
-
-    if (!session?.user?.id) {
-      return NextResponse.json<ApiResponse>(
-        { success: false, error: "Kamu harus login" },
-        { status: 401 }
-      )
-    }
-
     const body = await request.json()
     const { password } = body
 
     if (!password) {
-      return NextResponse.json<ApiResponse>(
-        { success: false, error: "Password wajib diisi untuk konfirmasi" },
-        { status: 400 }
-      )
+      return apiError("Password wajib diisi untuk konfirmasi")
     }
 
-    // Verify password
-    const user = await db.user.findUnique({
-      where: { id: session.user.id },
-      select: { password: true, email: true },
+    const userDb = await db.user.findUnique({
+      where: { id: user.id },
+      select: { password: true },
     })
 
-    if (!user) {
-      return NextResponse.json<ApiResponse>(
-        { success: false, error: "User tidak ditemukan" },
-        { status: 404 }
-      )
-    }
+    if (!userDb) return apiError("User tidak ditemukan", 404)
 
-    const passwordCocok = await bcrypt.compare(password, user.password)
+    const passwordCocok = await bcrypt.compare(password, userDb.password)
     if (!passwordCocok) {
-      return NextResponse.json<ApiResponse>(
-        { success: false, error: "Password salah. Akun tidak dihapus." },
-        { status: 400 }
-      )
+      return apiError("Password salah. Akun tidak dihapus.")
     }
 
-    // Hapus user (Prisma cascade akan hapus semua listing miliknya)
-    await db.user.delete({
-      where: { id: session.user.id },
-    })
+    await db.user.delete({ where: { id: user.id } })
 
-    return NextResponse.json<ApiResponse>({
-      success: true,
-      message: "Akun berhasil dihapus",
-    })
+    return apiSuccess(null, "Akun berhasil dihapus")
   } catch (error) {
     console.error("Delete account error:", error)
-    return NextResponse.json<ApiResponse>(
-      { success: false, error: "Terjadi kesalahan server" },
-      { status: 500 }
-    )
+    return apiError("Terjadi kesalahan server", 500)
   }
 }

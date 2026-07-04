@@ -1,22 +1,15 @@
-import { NextRequest, NextResponse } from "next/server"
-import { getValidatedSession } from "@/lib/session"
+import { NextRequest } from "next/server"
+import { getValidatedSession, apiError, apiSuccess } from "@/lib/session"
 import { db } from "@/lib/db"
-import type { ApiResponse } from "@/types"
 
-// DELETE — hapus komentar (oleh pemilik komentar ATAU admin)
 export async function DELETE(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  try {
-    const { user, error, status } = await getValidatedSession()
-    if (!user) {
-      return NextResponse.json<ApiResponse>(
-        { success: false, error: error! },
-        { status }
-      )
-    }
+  const { user, error, status } = await getValidatedSession()
+  if (!user) return apiError(error!, status)
 
+  try {
     const { id } = await context.params
 
     const komentar = await db.komentar.findUnique({
@@ -24,24 +17,15 @@ export async function DELETE(
       select: { id: true, userId: true, isi: true, listingId: true },
     })
 
-    if (!komentar) {
-      return NextResponse.json<ApiResponse>(
-        { success: false, error: "Komentar tidak ditemukan" },
-        { status: 404 }
-      )
-    }
+    if (!komentar) return apiError("Komentar tidak ditemukan", 404)
 
     const isOwner = komentar.userId === user.id
     const isAdmin = user.role === "ADMIN"
 
     if (!isOwner && !isAdmin) {
-      return NextResponse.json<ApiResponse>(
-        { success: false, error: "Kamu tidak punya akses" },
-        { status: 403 }
-      )
+      return apiError("Kamu tidak punya akses", 403)
     }
 
-    // Admin log kalau dihapus oleh admin
     if (isAdmin && !isOwner) {
       await db.adminLog.create({
         data: {
@@ -58,18 +42,11 @@ export async function DELETE(
       })
     }
 
-    // Hapus komentar beserta semua reply-nya (cascade)
     await db.komentar.delete({ where: { id } })
 
-    return NextResponse.json<ApiResponse>({
-      success: true,
-      message: "Komentar berhasil dihapus",
-    })
+    return apiSuccess(null, "Komentar berhasil dihapus")
   } catch (error) {
     console.error("Delete komentar error:", error)
-    return NextResponse.json<ApiResponse>(
-      { success: false, error: "Terjadi kesalahan server" },
-      { status: 500 }
-    )
+    return apiError("Terjadi kesalahan server", 500)
   }
 }
