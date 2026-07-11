@@ -43,20 +43,20 @@ export function Footer() {
             </p>
             <div className="flex flex-col gap-2.5">
               <a
-                href="mailto:halo@perumahan.info"
+                href="mailto:corporate@waluya.co.id"
                 className="flex items-center gap-2 text-sm text-gray-400 hover:text-white transition-colors"
               >
                 <Mail className="w-4 h-4" />
-                halo@perumahan.info
+                corporate@waluya.co.id
               </a>
               <a
-                href="https://wa.me/628123456789"
+                href="https://wa.me/628119660647"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center gap-2 text-sm text-gray-400 hover:text-white transition-colors"
               >
                 <MessageCircle className="w-4 h-4" />
-                +62 812-3456-789
+                +62 811-9660-647
               </a>
               <a
                 href="https://instagram.com/perumahan.info"
